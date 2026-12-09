@@ -6,8 +6,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initSiteIntro();
     initHeaderScroll();
     initMobileMenu();
-    initHeroSlider();
-    initHeroScrollParallax();
+    initHeroVideoShowcase();
     initGallery();
     initSelectedCarousel();
     initScrollReveals();
@@ -91,586 +90,115 @@ function initMobileMenu() {
     });
 }
 
-// 2. Hero Interactive Showroom (4 Scenes with Realistic Interactive Lighting)
-let currentScene = 1;
-const totalScenes = 4;
-const SCENE_DURATION = 6500; // 6.5s generous luxury showroom pacing
-let sceneInterval = null;
-let isHeroInteracting = false;
-
-// Lighting state map for all 4 scenes
-const sceneLightingState = {
-    1: false,
-    2: false,
-    3: false,
-    4: false
-};
-
-// Fixture descriptions for toggling
-const fixtureNames = {
-    1: 'Floor Lamp',
-    2: 'Reading Lamp',
-    3: 'Table Lamp',
-    4: 'Pendant'
-};
-
-function initHeroSlider() {
+// 2. Hero Video Showcase & Smooth Scroll-Driven Depth Effect
+function initHeroVideoShowcase() {
     const heroSection = document.getElementById('hero-slider');
-    const scenes = document.querySelectorAll('.hero-scene');
-    const navItems = document.querySelectorAll('.hero-showroom-nav .showcase-nav-item');
-    const prevBtn = document.getElementById('hero-prev-btn');
-    const nextBtn = document.getElementById('hero-next-btn');
-
-    if (!scenes.length || !heroSection) return;
-
-    /**
-     * Toggles or sets the lighting state for a specific scene
-     */
-    function setSceneLighting(sceneIdx, state) {
-        const sceneEl = document.getElementById(`hero-scene-${sceneIdx}`);
-        if (!sceneEl) return;
-
-        const isLit = typeof state === 'boolean' ? state : !sceneLightingState[sceneIdx];
-        sceneLightingState[sceneIdx] = isLit;
-
-        if (isLit) {
-            sceneEl.classList.add('is-lit');
-        } else {
-            sceneEl.classList.remove('is-lit');
-        }
-
-        // Update toggle capsule
-        const toggleBtn = sceneEl.querySelector('.hero-lighting-toggle');
-        if (toggleBtn) {
-            toggleBtn.setAttribute('aria-pressed', isLit ? 'true' : 'false');
-            const statusEl = toggleBtn.querySelector('.toggle-status');
-            if (statusEl) {
-                statusEl.textContent = isLit ? 'Illuminated • 2700K' : 'Tap to Light';
-            }
-        }
-
-        // Update secondary action button
-        const actionBtn = sceneEl.querySelector('.btn-hero-light-action .light-action-text');
-        if (actionBtn) {
-            actionBtn.textContent = isLit ? 'Lights Active' : `Switch ${fixtureNames[sceneIdx] || 'Lighting'}`;
-        }
-    }
-
-    /**
-     * Navigates to a specific showroom scene
-     */
-    function goToScene(targetIdx) {
-        let n = targetIdx;
-        if (n > totalScenes) n = 1;
-        if (n < 1) n = totalScenes;
-        if (n === currentScene && scenes[n - 1].classList.contains('active')) return;
-
-        const outgoing = document.getElementById(`hero-scene-${currentScene}`);
-        const incoming = document.getElementById(`hero-scene-${n}`);
-
-        scenes.forEach(s => {
-            if (s !== outgoing && s !== incoming) {
-                s.classList.remove('active', 'was-active');
-            }
-        });
-
-        if (outgoing) {
-            outgoing.classList.remove('active');
-            outgoing.classList.add('was-active');
-            setTimeout(() => {
-                outgoing.classList.remove('was-active');
-            }, 1000);
-        }
-
-        if (incoming) {
-            incoming.classList.add('active');
-        }
-
-        currentScene = n;
-        const isReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-        // Update 4-chapter navigation bar
-        navItems.forEach(item => {
-            const slideNum = parseInt(item.getAttribute('data-slide'), 10);
-            const fill = item.querySelector('.showcase-nav-fill');
-            if (slideNum === currentScene) {
-                item.classList.add('active');
-                if (fill) {
-                    fill.style.transition = 'none';
-                    fill.style.width = '0%';
-                    void fill.offsetWidth; // Force reflow
-                    if (!isReducedMotion) {
-                        fill.style.transition = `width ${SCENE_DURATION}ms linear`;
-                        fill.style.width = '100%';
-                    } else {
-                        fill.style.width = '100%';
-                    }
-                }
-            } else {
-                item.classList.remove('active');
-                if (fill) {
-                    fill.style.transition = 'none';
-                    fill.style.width = '0%';
-                }
-            }
-        });
-    }
-
-    function resetTimer() {
-        if (sceneInterval) clearInterval(sceneInterval);
-        if (!isHeroInteracting) {
-            sceneInterval = setInterval(() => {
-                goToScene(currentScene + 1);
-            }, SCENE_DURATION);
-        }
-    }
-
-    // Previous / Next button listeners
-    if (prevBtn) {
-        prevBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            goToScene(currentScene - 1);
-            resetTimer();
-        });
-    }
-
-    if (nextBtn) {
-        nextBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            goToScene(currentScene + 1);
-            resetTimer();
-        });
-    }
-
-    // Chapter progress navigation click listeners
-    navItems.forEach(item => {
-        item.addEventListener('click', (e) => {
-            e.preventDefault();
-            const slideNum = parseInt(item.getAttribute('data-slide'), 10);
-            goToScene(slideNum);
-            resetTimer();
-        });
-    });
-
-    // Global Atmosphere Mood Director (☾ Nocturne, ✦ Golden Hour, ☀ Daylight)
-    const moodBtns = heroSection.querySelectorAll('.atmosphere-btn');
-    moodBtns.forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const targetMood = btn.getAttribute('data-mood');
-            if (!targetMood) return;
-
-            moodBtns.forEach(b => {
-                b.classList.remove('active');
-                b.setAttribute('aria-pressed', 'false');
-            });
-            btn.classList.add('active');
-            btn.setAttribute('aria-pressed', 'true');
-
-            heroSection.classList.remove('mood-evening', 'mood-golden', 'mood-daylight');
-            heroSection.classList.add(`mood-${targetMood}`);
-        });
-    });
-
-    // Wire up interactive lighting in all scenes
-    scenes.forEach((sceneEl, idx) => {
-        const sceneNum = idx + 1;
-        const fixture = sceneEl.querySelector('.hero-svg-luminaire, .hero-luminaire');
-        const toggleBtn = sceneEl.querySelector('.hero-lighting-toggle');
-        const actionBtn = sceneEl.querySelector('.btn-hero-light-action');
-
-        let isLockedByClick = false;
-
-        // Click / Tap on toggle capsule
-        if (toggleBtn) {
-            toggleBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                isLockedByClick = !sceneLightingState[sceneNum];
-                setSceneLighting(sceneNum, isLockedByClick);
-            });
-
-            // Desktop Hover interaction on toggle capsule
-            toggleBtn.addEventListener('mouseenter', () => {
-                if (!isLockedByClick) {
-                    setSceneLighting(sceneNum, true);
-                }
-            });
-
-            toggleBtn.addEventListener('mouseleave', () => {
-                if (!isLockedByClick) {
-                    setSceneLighting(sceneNum, false);
-                }
-            });
-        }
-
-        // Click / Tap on action button
-        if (actionBtn) {
-            actionBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                isLockedByClick = !sceneLightingState[sceneNum];
-                setSceneLighting(sceneNum, isLockedByClick);
-            });
-
-            // Desktop Hover interaction on action button
-            actionBtn.addEventListener('mouseenter', () => {
-                if (!isLockedByClick) {
-                    setSceneLighting(sceneNum, true);
-                }
-            });
-
-            actionBtn.addEventListener('mouseleave', () => {
-                if (!isLockedByClick) {
-                    setSceneLighting(sceneNum, false);
-                }
-            });
-        }
-
-        // Direct interaction with the fixture (Click & Hover)
-        if (fixture) {
-            // Click / Tap directly on fixture
-            fixture.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                isLockedByClick = !sceneLightingState[sceneNum];
-                setSceneLighting(sceneNum, isLockedByClick);
-            });
-
-            // Keyboard accessibility (Enter or Space)
-            fixture.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    isLockedByClick = !sceneLightingState[sceneNum];
-                    setSceneLighting(sceneNum, isLockedByClick);
-                }
-            });
-
-            // Desktop Hover interaction: preview illumination unless locked
-            fixture.addEventListener('mouseenter', () => {
-                if (!isLockedByClick) {
-                    setSceneLighting(sceneNum, true);
-                }
-            });
-
-            fixture.addEventListener('mouseleave', () => {
-                if (!isLockedByClick) {
-                    setSceneLighting(sceneNum, false);
-                }
-            });
-        }
-    });
-
-    // ----------------------------------------------------------------------
-    // Interactive Product Hotspots (Touch & Click Support)
-    // ----------------------------------------------------------------------
-    const allHotspots = heroSection.querySelectorAll('.hero-hotspot');
-    allHotspots.forEach(hotspot => {
-        const trigger = hotspot.querySelector('.hotspot-trigger');
-        if (trigger) {
-            trigger.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                const isActive = hotspot.classList.contains('active');
-                
-                // Close all other hotspots
-                allHotspots.forEach(h => {
-                    if (h !== hotspot) {
-                        h.classList.remove('active');
-                        const otherBtn = h.querySelector('.hotspot-trigger');
-                        if (otherBtn) otherBtn.setAttribute('aria-expanded', 'false');
-                    }
-                });
-
-                if (isActive) {
-                    hotspot.classList.remove('active');
-                    trigger.setAttribute('aria-expanded', 'false');
-                } else {
-                    hotspot.classList.add('active');
-                    trigger.setAttribute('aria-expanded', 'true');
-                }
-            });
-        }
-    });
-
-    // Close any open hotspot when clicking outside or pressing Escape
-    document.addEventListener('click', (e) => {
-        if (!e.target.closest('.hero-hotspot')) {
-            allHotspots.forEach(h => {
-                h.classList.remove('active');
-                const btn = h.querySelector('.hotspot-trigger');
-                if (btn) btn.setAttribute('aria-expanded', 'false');
-            });
-        }
-    });
-
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-            allHotspots.forEach(h => {
-                h.classList.remove('active');
-                const btn = h.querySelector('.hotspot-trigger');
-                if (btn) btn.setAttribute('aria-expanded', 'false');
-            });
-        }
-    });
-
-    // ----------------------------------------------------------------------
-    // Scene 02: Chair 3D Angle Perspective Switcher
-    // ----------------------------------------------------------------------
-    const chairBasePhoto = document.getElementById('chair-photo-base');
-    const angleBtns = heroSection.querySelectorAll('.angle-btn');
-    angleBtns.forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const targetSrc = btn.getAttribute('data-angle-src');
-            if (!targetSrc || !chairBasePhoto) return;
-
-            angleBtns.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-
-            chairBasePhoto.style.transition = 'opacity 0.25s ease';
-            chairBasePhoto.style.opacity = '0.35';
-            setTimeout(() => {
-                chairBasePhoto.src = targetSrc;
-                chairBasePhoto.setAttribute('href', targetSrc);
-                chairBasePhoto.style.opacity = '1';
-            }, 250);
-        });
-    });
-
-    // ----------------------------------------------------------------------
-    // Scene 03: Recliner Articulation Simulator
-    // ----------------------------------------------------------------------
-    const reclinerBasePhoto = document.getElementById('recliner-photo-base');
-    const reclineBtns = heroSection.querySelectorAll('.recline-pill-btn');
-    reclineBtns.forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const targetSrc = btn.getAttribute('data-recline-src');
-            if (!targetSrc || !reclinerBasePhoto) return;
-
-            reclineBtns.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-
-            reclinerBasePhoto.style.transition = 'opacity 0.25s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1)';
-            reclinerBasePhoto.style.opacity = '0.4';
-            setTimeout(() => {
-                reclinerBasePhoto.src = targetSrc;
-                reclinerBasePhoto.setAttribute('href', targetSrc);
-                reclinerBasePhoto.style.opacity = '1';
-            }, 250);
-        });
-    });
-
-    // Hover-to-recline preview for Scene 3 (Upright -> Lounge)
-    const scene3 = document.getElementById('hero-scene-3');
-    if (scene3 && reclinerBasePhoto) {
-        let defaultSrc = 'catalog_images/avian_recliner.jpg';
-        scene3.addEventListener('mouseenter', () => {
-            const activeBtn = scene3.querySelector('.recline-pill-btn.active');
-            if (activeBtn && activeBtn.getAttribute('data-recline-pos') === '0') {
-                reclinerBasePhoto.style.opacity = '0.5';
-                setTimeout(() => {
-                    reclinerBasePhoto.src = 'catalog_images/avian_360_1.jpg';
-                    reclinerBasePhoto.setAttribute('href', 'catalog_images/avian_360_1.jpg');
-                    reclinerBasePhoto.style.opacity = '1';
-                }, 200);
-            }
-        });
-        scene3.addEventListener('mouseleave', () => {
-            const activeBtn = scene3.querySelector('.recline-pill-btn.active');
-            const target = activeBtn ? activeBtn.getAttribute('data-recline-src') : defaultSrc;
-            reclinerBasePhoto.style.opacity = '0.5';
-            setTimeout(() => {
-                reclinerBasePhoto.src = target;
-                reclinerBasePhoto.setAttribute('href', target);
-                reclinerBasePhoto.style.opacity = '1';
-            }, 200);
-        });
-    }
-
-    // ----------------------------------------------------------------------
-    // Interactive CTA Category Filter Linkage
-    // ----------------------------------------------------------------------
-    const ctaButtons = heroSection.querySelectorAll('.btn-shepel-primary[data-filter-target]');
-    ctaButtons.forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            const cat = btn.getAttribute('data-filter-target');
-            if (cat) {
-                const targetFilterBtn = document.querySelector(`.category-filter-btn[data-filter="${cat}"]`);
-                if (targetFilterBtn) {
-                    targetFilterBtn.click();
-                }
-            }
-        });
-    });
-
-    // ----------------------------------------------------------------------
-    // Smooth Interactive Mouse Parallax (Multi-Plane Layering)
-    // ----------------------------------------------------------------------
-    let mouseTargetX = 0;
-    let mouseTargetY = 0;
-    let mouseCurrentX = 0;
-    let mouseCurrentY = 0;
-    let isParallaxRunning = false;
-
-    const isReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    if (!isReducedMotion) {
-        heroSection.addEventListener('mousemove', (e) => {
-            const rect = heroSection.getBoundingClientRect();
-            // Normalized offset from center: -1 to 1
-            mouseTargetX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-            mouseTargetY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-
-            if (!isParallaxRunning) {
-                isParallaxRunning = true;
-                requestAnimationFrame(updateParallax);
-            }
-        });
-
-        heroSection.addEventListener('mouseleave', () => {
-            mouseTargetX = 0;
-            mouseTargetY = 0;
-        });
-
-        function updateParallax() {
-            // Smooth lerp interpolation (factor 0.06 for elegant luxury feel)
-            mouseCurrentX += (mouseTargetX - mouseCurrentX) * 0.06;
-            mouseCurrentY += (mouseTargetY - mouseCurrentY) * 0.06;
-
-            const activeScene = heroSection.querySelector('.hero-scene.active');
-            if (activeScene) {
-                const backdrop = activeScene.querySelector('.hero-scene-backdrop');
-                const hotspots = activeScene.querySelector('.hero-hotspots-layer');
-
-                if (backdrop) {
-                    backdrop.style.transform = `translate3d(${mouseCurrentX * -10}px, ${mouseCurrentY * -7}px, 0)`;
-                }
-                if (hotspots) {
-                    hotspots.style.transform = `translate3d(${mouseCurrentX * 6}px, ${mouseCurrentY * 4}px, 0)`;
-                }
-            }
-
-            // Continue animation if still moving towards target
-            if (Math.abs(mouseTargetX - mouseCurrentX) > 0.001 || Math.abs(mouseTargetY - mouseCurrentY) > 0.001) {
-                requestAnimationFrame(updateParallax);
-            } else {
-                isParallaxRunning = false;
-            }
-        }
-    }
-
-    // Pause auto-advance on mouse enter so user can explore scene lighting
-    heroSection.addEventListener('mouseenter', () => {
-        isHeroInteracting = true;
-        if (sceneInterval) {
-            clearInterval(sceneInterval);
-            sceneInterval = null;
-        }
-        const activeFill = heroSection.querySelector('.showcase-nav-item.active .showcase-nav-fill');
-        if (activeFill) {
-            const computedWidth = window.getComputedStyle(activeFill).width;
-            activeFill.style.transition = 'none';
-            activeFill.style.width = computedWidth;
-        }
-    });
-
-    // Resume auto-advance on mouse leave
-    heroSection.addEventListener('mouseleave', () => {
-        isHeroInteracting = false;
-        const activeFill = heroSection.querySelector('.showcase-nav-item.active .showcase-nav-fill');
-        if (activeFill) {
-            activeFill.style.transition = `width ${SCENE_DURATION}ms linear`;
-            activeFill.style.width = '100%';
-        }
-        resetTimer();
-    });
-
-    // Touch Swipe support for smartphones and tablets
-    let touchStartX = 0;
-    let touchEndX = 0;
-
-    heroSection.addEventListener('touchstart', (e) => {
-        touchStartX = e.changedTouches[0].screenX;
-    }, { passive: true });
-
-    heroSection.addEventListener('touchend', (e) => {
-        touchEndX = e.changedTouches[0].screenX;
-        const diffX = touchStartX - touchEndX;
-        if (Math.abs(diffX) > 45) {
-            if (diffX > 0) {
-                // Swiped left -> next
-                goToScene(currentScene + 1);
-            } else {
-                // Swiped right -> prev
-                goToScene(currentScene - 1);
-            }
-            resetTimer();
-        }
-    }, { passive: true });
-
-    // Keyboard Arrow Left/Right Navigation
-    document.addEventListener('keydown', (e) => {
-        if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
-        if (e.key === 'ArrowLeft') {
-            goToScene(currentScene - 1);
-            resetTimer();
-        } else if (e.key === 'ArrowRight') {
-            goToScene(currentScene + 1);
-            resetTimer();
-        }
-    });
-
-    // Start progress bar for first scene
-    const firstFill = document.querySelector('.hero-showroom-nav .showcase-nav-item[data-slide="1"] .showcase-nav-fill');
-    if (firstFill) {
-        setTimeout(() => {
-            const isReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            if (!isReducedMotion) {
-                firstFill.style.transition = `width ${SCENE_DURATION}ms linear`;
-                firstFill.style.width = '100%';
-            } else {
-                firstFill.style.width = '100%';
-            }
-        }, 50);
-    }
-
-    resetTimer();
-}
-window.initHeroSlider = initHeroSlider;
-
-// 2b. Hero Cinematic Scroll Parallax & Scroll Cue
-function initHeroScrollParallax() {
-    const heroSection = document.getElementById('hero-slider');
+    const videoEl = document.getElementById('hero-landing-video');
+    const toggleBtn = document.getElementById('hero-video-toggle');
     const scrollCue = document.getElementById('hero-scroll-cue');
-    if (!heroSection) return;
 
-    const isReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!heroSection || !videoEl) return;
 
-    window.addEventListener('scroll', () => {
-        const scrollY = window.scrollY;
-        const heroHeight = heroSection.offsetHeight;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let userPaused = prefersReducedMotion;
 
-        // Fade out scroll cue smoothly on scroll
-        if (scrollCue) {
-            scrollCue.style.opacity = scrollY > 30 ? '0' : '0.85';
-            scrollCue.style.pointerEvents = scrollY > 30 ? 'none' : 'auto';
+    function updateToggleUi(isPlaying) {
+        if (!toggleBtn) return;
+        const label = toggleBtn.querySelector('.video-toggle-label');
+        toggleBtn.setAttribute('aria-pressed', isPlaying ? 'false' : 'true');
+        toggleBtn.setAttribute('aria-label', isPlaying ? 'Pause background film' : 'Play background film');
+        if (isPlaying) {
+            toggleBtn.classList.remove('is-paused');
+            if (label) label.textContent = 'Atelier Film';
+        } else {
+            toggleBtn.classList.add('is-paused');
+            if (label) label.textContent = 'Film Paused';
         }
+    }
 
-        // Velvety vertical scroll parallax on active backdrop photo
-        if (!isReducedMotion && scrollY < heroHeight) {
-            const progress = scrollY / heroHeight;
-            const activeBackdrop = heroSection.querySelector('.hero-scene.active .hero-scene-backdrop');
-            if (activeBackdrop) {
-                activeBackdrop.style.transform = `translate3d(0, ${progress * 55}px, 0)`;
+    if (prefersReducedMotion) {
+        videoEl.pause();
+        videoEl.removeAttribute('autoplay');
+        updateToggleUi(false);
+    } else {
+        videoEl.play().catch(() => {
+            updateToggleUi(false);
+        });
+    }
+
+    if (toggleBtn) {
+        toggleBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (videoEl.paused) {
+                userPaused = false;
+                videoEl.play().then(() => updateToggleUi(true)).catch(() => {});
+            } else {
+                userPaused = true;
+                videoEl.pause();
+                updateToggleUi(false);
             }
+        });
+    }
+
+    // Pause video off-screen to preserve device battery & decoding resources
+    if ('IntersectionObserver' in window) {
+        const videoObserver = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (userPaused) return;
+                if (entry.isIntersecting) {
+                    videoEl.play().then(() => updateToggleUi(true)).catch(() => {});
+                } else {
+                    videoEl.pause();
+                }
+            });
+        }, { threshold: 0.05 });
+        videoObserver.observe(heroSection);
+    }
+
+    // Smooth requestAnimationFrame-lerped scroll effect on hero video & editorial layer
+    if (prefersReducedMotion) return;
+
+    let targetProgress = 0;
+    let currentProgress = 0;
+    let rafId = null;
+
+    function computeTargetProgress() {
+        const heroHeight = heroSection.offsetHeight || window.innerHeight;
+        const raw = window.scrollY / heroHeight;
+        return Math.max(0, Math.min(1, raw));
+    }
+
+    function applyScrollEffects() {
+        currentProgress += (targetProgress - currentProgress) * 0.14;
+        if (Math.abs(targetProgress - currentProgress) < 0.0008) {
+            currentProgress = targetProgress;
         }
-    }, { passive: true });
+
+        heroSection.style.setProperty('--hero-scroll-progress', currentProgress.toFixed(4));
+
+        if (scrollCue) {
+            scrollCue.style.pointerEvents = currentProgress > 0.06 ? 'none' : 'auto';
+        }
+
+        if (currentProgress !== targetProgress) {
+            rafId = requestAnimationFrame(applyScrollEffects);
+        } else {
+            rafId = null;
+        }
+    }
+
+    function onScroll() {
+        targetProgress = computeTargetProgress();
+        if (!rafId) {
+            rafId = requestAnimationFrame(applyScrollEffects);
+        }
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    onScroll();
 }
+window.initHeroVideoShowcase = initHeroVideoShowcase;
 
 // 3. Dynamic Curated Gallery with Category Filtering
 let allFurniturePieces = [];
