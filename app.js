@@ -90,108 +90,265 @@ function initMobileMenu() {
     });
 }
 
-// 2. Hero Video Showcase & Smooth Scroll-Driven Depth Effect
+// 2. Hero Pinned Scroll-Driven Video Experience (Bidirectional Frame Sync)
 function initHeroVideoShowcase() {
-    const heroSection = document.getElementById('hero-slider');
+    const runway = document.getElementById('hero-slider');
     const videoEl = document.getElementById('hero-landing-video');
-    const toggleBtn = document.getElementById('hero-video-toggle');
+    const canvasEl = document.getElementById('hero-video-canvas');
     const scrollCue = document.getElementById('hero-scroll-cue');
+    const statusEl = document.getElementById('hero-scroll-status');
 
-    if (!heroSection || !videoEl) return;
+    if (!runway || !videoEl) return;
 
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let userPaused = prefersReducedMotion;
-
-    function updateToggleUi(isPlaying) {
-        if (!toggleBtn) return;
-        const label = toggleBtn.querySelector('.video-toggle-label');
-        toggleBtn.setAttribute('aria-pressed', isPlaying ? 'false' : 'true');
-        toggleBtn.setAttribute('aria-label', isPlaying ? 'Pause background film' : 'Play background film');
-        if (isPlaying) {
-            toggleBtn.classList.remove('is-paused');
-            if (label) label.textContent = 'Atelier Film';
-        } else {
-            toggleBtn.classList.add('is-paused');
-            if (label) label.textContent = 'Film Paused';
-        }
-    }
+    videoEl.pause();
+    videoEl.removeAttribute('autoplay');
 
     if (prefersReducedMotion) {
-        videoEl.pause();
-        videoEl.removeAttribute('autoplay');
-        updateToggleUi(false);
-    } else {
-        videoEl.play().catch(() => {
-            updateToggleUi(false);
-        });
+        if (statusEl) statusEl.textContent = 'Showcase Still';
+        return;
     }
 
-    if (toggleBtn) {
-        toggleBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            if (videoEl.paused) {
-                userPaused = false;
-                videoEl.play().then(() => updateToggleUi(true)).catch(() => {});
-            } else {
-                userPaused = true;
-                videoEl.pause();
-                updateToggleUi(false);
-            }
-        });
-    }
-
-    // Pause video off-screen to preserve device battery & decoding resources
-    if ('IntersectionObserver' in window) {
-        const videoObserver = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                if (userPaused) return;
-                if (entry.isIntersecting) {
-                    videoEl.play().then(() => updateToggleUi(true)).catch(() => {});
-                } else {
-                    videoEl.pause();
-                }
-            });
-        }, { threshold: 0.05 });
-        videoObserver.observe(heroSection);
-    }
-
-    // Smooth requestAnimationFrame-lerped scroll effect on hero video & editorial layer
-    if (prefersReducedMotion) return;
+    const ctx = canvasEl ? canvasEl.getContext('2d', { alpha: false }) : null;
+    const TOTAL_SLOTS = 96;
+    const frameBuffer = new Array(TOTAL_SLOTS);
+    let capturedSlots = 0;
+    let bufferReady = false;
+    let lastDrawnSlot = -1;
+    let videoDuration = 10.03;
 
     let targetProgress = 0;
     let currentProgress = 0;
     let rafId = null;
 
-    function computeTargetProgress() {
-        const heroHeight = heroSection.offsetHeight || window.innerHeight;
-        const raw = window.scrollY / heroHeight;
-        return Math.max(0, Math.min(1, raw));
+    function computeScrollProgress() {
+        const rect = runway.getBoundingClientRect();
+        const maxScroll = Math.max(1, runway.offsetHeight - window.innerHeight);
+        const scrolled = -rect.top;
+        return Math.max(0, Math.min(1, scrolled / maxScroll));
     }
 
-    function applyScrollEffects() {
-        currentProgress += (targetProgress - currentProgress) * 0.14;
-        if (Math.abs(targetProgress - currentProgress) < 0.0008) {
+    function updateVisualLayers(p) {
+        // Subtle zoom-in through mid-film, easing gently back out toward exit
+        const zoom = 1 + Math.sin(p * Math.PI) * 0.075;
+        // Architectural framing reveal only on final 20% exit into next section
+        const exitPhase = Math.max(0, (p - 0.8) / 0.2);
+        const insetY = (exitPhase * 18).toFixed(2) + 'px';
+        const insetX = (exitPhase * 28).toFixed(2) + 'px';
+        const radius = (exitPhase * 18).toFixed(2) + 'px';
+        const brightness = (1 - exitPhase * 0.24).toFixed(3);
+
+        // Editorial text gently lifts and dissolves cleanly by 32% scroll progress
+        const textFade = Math.max(0, 1 - p / 0.3);
+        const textY = (-Math.min(1, p / 0.35) * 48).toFixed(2) + 'px';
+
+        runway.style.setProperty('--hero-scroll-progress', p.toFixed(4));
+        runway.style.setProperty('--hero-zoom', zoom.toFixed(4));
+        runway.style.setProperty('--hero-inset-y', insetY);
+        runway.style.setProperty('--hero-inset-x', insetX);
+        runway.style.setProperty('--hero-inset-radius', radius);
+        runway.style.setProperty('--hero-brightness', brightness);
+        runway.style.setProperty('--hero-text-opacity', textFade.toFixed(3));
+        runway.style.setProperty('--hero-text-y', textY);
+
+        if (scrollCue) {
+            scrollCue.style.pointerEvents = p > 0.08 ? 'none' : 'auto';
+        }
+    }
+
+    function findClosestCapturedSlot(idealSlot) {
+        if (frameBuffer[idealSlot]) return idealSlot;
+        for (let offset = 1; offset <= 3; offset++) {
+            if (idealSlot - offset >= 0 && frameBuffer[idealSlot - offset]) return idealSlot - offset;
+            if (idealSlot + offset < TOTAL_SLOTS && frameBuffer[idealSlot + offset]) return idealSlot + offset;
+        }
+        return -1;
+    }
+
+    function renderFrameAtProgress(p) {
+        const clamped = Math.max(0, Math.min(0.999, p));
+        const idealSlot = Math.min(TOTAL_SLOTS - 1, Math.round(clamped * (TOTAL_SLOTS - 1)));
+
+        // Prefer instant cached canvas bitmap when available for 60/120fps bidirectional scrubbing
+        if (ctx && canvasEl && capturedSlots > 0) {
+            const slotToUse = bufferReady ? idealSlot : findClosestCapturedSlot(idealSlot);
+            if (slotToUse !== -1 && frameBuffer[slotToUse]) {
+                if (slotToUse !== lastDrawnSlot) {
+                    ctx.drawImage(frameBuffer[slotToUse], 0, 0, canvasEl.width, canvasEl.height);
+                    lastDrawnSlot = slotToUse;
+                }
+                if (!canvasEl.classList.contains('is-ready')) {
+                    canvasEl.classList.add('is-ready');
+                }
+                return;
+            }
+        }
+
+        // Direct smooth seeking fallback before frame cache finishes populating
+        if (canvasEl && canvasEl.classList.contains('is-ready')) {
+            canvasEl.classList.remove('is-ready');
+        }
+        if (videoEl.readyState >= 2 && !videoEl.seeking) {
+            const targetTime = clamped * videoDuration;
+            if (Math.abs(videoEl.currentTime - targetTime) > 0.016) {
+                videoEl.currentTime = targetTime;
+            }
+        }
+    }
+
+    function tick() {
+        currentProgress += (targetProgress - currentProgress) * 0.12;
+        if (Math.abs(targetProgress - currentProgress) < 0.0006) {
             currentProgress = targetProgress;
         }
 
-        heroSection.style.setProperty('--hero-scroll-progress', currentProgress.toFixed(4));
+        updateVisualLayers(currentProgress);
+        renderFrameAtProgress(currentProgress);
 
-        if (scrollCue) {
-            scrollCue.style.pointerEvents = currentProgress > 0.06 ? 'none' : 'auto';
-        }
-
-        if (currentProgress !== targetProgress) {
-            rafId = requestAnimationFrame(applyScrollEffects);
+        if (currentProgress !== targetProgress || (videoEl.seeking && !bufferReady)) {
+            rafId = requestAnimationFrame(tick);
         } else {
             rafId = null;
         }
     }
 
     function onScroll() {
-        targetProgress = computeTargetProgress();
+        targetProgress = computeScrollProgress();
         if (!rafId) {
-            rafId = requestAnimationFrame(applyScrollEffects);
+            rafId = requestAnimationFrame(tick);
         }
+    }
+
+    // Background sequential decoding pass to eliminate sparse-GOP backward-seek lag
+    function startFramePredecode() {
+        if (!ctx || !canvasEl || typeof createImageBitmap !== 'function') return;
+
+        const decoderVideo = document.createElement('video');
+        decoderVideo.muted = true;
+        decoderVideo.playsInline = true;
+        decoderVideo.preload = 'auto';
+        decoderVideo.setAttribute('aria-hidden', 'true');
+        decoderVideo.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0.001;pointer-events:none;z-index:-1;';
+        decoderVideo.src = videoEl.currentSrc || 'Landingpagevideo.mp4';
+        document.body.appendChild(decoderVideo);
+
+        const captureW = window.innerWidth < 768 ? 480 : 640;
+        const captureH = window.innerWidth < 768 ? 270 : 360;
+        canvasEl.width = captureW;
+        canvasEl.height = captureH;
+
+        let captureInterval = null;
+        let stopped = false;
+        let aborted = false;
+
+        function cleanupDecoder() {
+            if (captureInterval) {
+                clearInterval(captureInterval);
+                captureInterval = null;
+            }
+            decoderVideo.pause();
+            decoderVideo.removeAttribute('src');
+            decoderVideo.load();
+            if (decoderVideo.parentNode) {
+                decoderVideo.parentNode.removeChild(decoderVideo);
+            }
+        }
+
+        function captureCurrentDecoderFrame() {
+            if (stopped || decoderVideo.readyState < 2) return;
+            const dur = decoderVideo.duration || videoDuration;
+            const ratio = Math.max(0, Math.min(0.999, decoderVideo.currentTime / dur));
+            const slot = Math.min(TOTAL_SLOTS - 1, Math.round(ratio * (TOTAL_SLOTS - 1)));
+            if (frameBuffer[slot]) return;
+
+            createImageBitmap(decoderVideo).then(bitmap => {
+                if (aborted) {
+                    bitmap.close();
+                    return;
+                }
+                if (!frameBuffer[slot]) {
+                    frameBuffer[slot] = bitmap;
+                    capturedSlots++;
+                    if (slot === 0 && currentProgress < 0.02) {
+                        renderFrameAtProgress(currentProgress);
+                    }
+                } else {
+                    bitmap.close();
+                }
+            }).catch(() => {});
+        }
+
+        function fillAnyMissingSlots() {
+            let prev = null;
+            for (let i = 0; i < TOTAL_SLOTS; i++) {
+                if (frameBuffer[i]) prev = frameBuffer[i];
+                else if (prev) frameBuffer[i] = prev;
+            }
+            let next = null;
+            for (let i = TOTAL_SLOTS - 1; i >= 0; i--) {
+                if (frameBuffer[i]) next = frameBuffer[i];
+                else if (next) frameBuffer[i] = next;
+            }
+        }
+
+        decoderVideo.addEventListener('loadeddata', () => {
+            videoDuration = decoderVideo.duration || videoDuration;
+            decoderVideo.playbackRate = 3.0;
+            captureCurrentDecoderFrame();
+
+            if ('requestVideoFrameCallback' in decoderVideo) {
+                function onFrame() {
+                    if (stopped) return;
+                    captureCurrentDecoderFrame();
+                    if (!decoderVideo.ended) {
+                        decoderVideo.requestVideoFrameCallback(onFrame);
+                    }
+                }
+                decoderVideo.requestVideoFrameCallback(onFrame);
+            }
+            captureInterval = setInterval(captureCurrentDecoderFrame, 30);
+
+            decoderVideo.play().catch(() => {
+                stopped = true;
+                aborted = true;
+                cleanupDecoder();
+            });
+        }, { once: true });
+
+        decoderVideo.addEventListener('ended', () => {
+            captureCurrentDecoderFrame();
+            stopped = true;
+            setTimeout(() => {
+                fillAnyMissingSlots();
+                bufferReady = capturedSlots >= 40;
+                if (bufferReady) {
+                    renderFrameAtProgress(currentProgress);
+                }
+                cleanupDecoder();
+            }, 60);
+        }, { once: true });
+    }
+
+    function initPlaybackPipeline() {
+        videoEl.pause();
+        if (videoEl.duration && isFinite(videoEl.duration)) {
+            videoDuration = videoEl.duration;
+        }
+        renderFrameAtProgress(computeScrollProgress());
+        startFramePredecode();
+    }
+
+    videoEl.addEventListener('loadedmetadata', () => {
+        if (videoEl.duration && isFinite(videoEl.duration)) {
+            videoDuration = videoEl.duration;
+        }
+        onScroll();
+    });
+
+    if (videoEl.readyState >= 2) {
+        initPlaybackPipeline();
+    } else {
+        videoEl.addEventListener('loadeddata', initPlaybackPipeline, { once: true });
     }
 
     window.addEventListener('scroll', onScroll, { passive: true });

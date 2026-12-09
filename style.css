@@ -37,6 +37,7 @@ body {
     font-size: 15px;
     line-height: 1.6;
     overflow-x: hidden;
+    overflow-x: clip;
 }
 
 img {
@@ -895,27 +896,44 @@ body.intro-active {
 }
 
 /* ==========================================================================
-   2. HERO VIDEO SHOWCASE (Landingpagevideo.mp4 + Scroll Depth & Aperture)
+   2. HERO SCROLL-DRIVEN VIDEO SHOWCASE (Pinned Landingpagevideo.mp4 Scrubber)
    ========================================================================== */
 
-.hero-video-section {
+.hero-scroll-runway {
     --hero-bg: #0E1216;
     --hero-text: #FFFFFF;
     --hero-text-muted: rgba(255, 255, 255, 0.88);
     --hero-scrim-top: rgba(14, 18, 22, 0.56);
-    --hero-scrim-mid: rgba(14, 18, 22, 0.14);
+    --hero-scrim-mid: rgba(14, 18, 22, 0.12);
     --hero-scrim-bottom: rgba(14, 18, 22, 0.78);
     --hero-pill-bg: rgba(14, 18, 22, 0.62);
     --hero-pill-border: rgba(197, 154, 63, 0.45);
     --hero-scroll-progress: 0;
+    --hero-zoom: 1;
+    --hero-inset-y: 0px;
+    --hero-inset-x: 0px;
+    --hero-inset-radius: 0px;
+    --hero-brightness: 0.98;
+    --hero-text-opacity: 1;
+    --hero-text-y: 0px;
 
     position: relative;
     width: 100%;
-    height: clamp(640px, 96vh, 1024px);
+    height: 300vh;
     background-color: var(--hero-bg);
-    overflow: hidden;
     user-select: none;
     -webkit-user-select: none;
+}
+
+.hero-sticky-stage {
+    position: sticky;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    background-color: var(--hero-bg);
 }
 
 .hero-video-frame {
@@ -925,11 +943,11 @@ body.intro-active {
     z-index: 1;
     background-color: var(--hero-bg);
     clip-path: inset(
-        calc(var(--hero-scroll-progress) * 16px)
-        calc(var(--hero-scroll-progress) * 24px)
+        var(--hero-inset-y)
+        var(--hero-inset-x)
         0px
-        calc(var(--hero-scroll-progress) * 24px)
-        round calc(var(--hero-scroll-progress) * 16px) calc(var(--hero-scroll-progress) * 16px) 0px 0px
+        var(--hero-inset-x)
+        round var(--hero-inset-radius) var(--hero-inset-radius) 0px 0px
     );
     will-change: clip-path;
 }
@@ -937,32 +955,47 @@ body.intro-active {
 .hero-video-media-wrap {
     position: absolute;
     inset: 0;
-    transform: translate3d(0, calc(var(--hero-scroll-progress) * 128px), 0)
-        scale(calc(1 + var(--hero-scroll-progress) * 0.08));
+    transform: scale(var(--hero-zoom)) translate3d(0, 0, 0);
     transform-origin: center center;
     will-change: transform;
 }
 
-.hero-video-element {
+.hero-video-element,
+.hero-video-canvas {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
     object-position: center center;
     display: block;
-    filter: contrast(1.04) saturate(1.04) brightness(calc(0.96 - var(--hero-scroll-progress) * 0.24));
-    transition: opacity 0.6s ease;
-    will-change: filter, opacity;
+    filter: contrast(1.04) saturate(1.04) brightness(var(--hero-brightness));
+    will-change: filter;
+}
+
+.hero-video-element {
+    z-index: 1;
+}
+
+.hero-video-canvas {
+    z-index: 2;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+}
+
+.hero-video-canvas.is-ready {
+    opacity: 1;
 }
 
 .hero-video-scrim {
     position: absolute;
     inset: 0;
     pointer-events: none;
-    z-index: 2;
+    z-index: 3;
     background:
         linear-gradient(180deg, var(--hero-scrim-top) 0%, var(--hero-scrim-mid) 28%, rgba(14, 18, 22, 0.08) 54%, var(--hero-scrim-bottom) 100%),
         radial-gradient(ellipse 75% 65% at 15% 88%, rgba(14, 18, 22, 0.64) 0%, transparent 70%);
-    opacity: calc(0.9 + var(--hero-scroll-progress) * 0.1);
 }
 
 .hero-video-content {
@@ -976,8 +1009,8 @@ body.intro-active {
     padding-top: 128px;
     padding-bottom: 64px;
     pointer-events: none;
-    transform: translate3d(0, calc(var(--hero-scroll-progress) * -72px), 0);
-    opacity: clamp(0, calc(1 - var(--hero-scroll-progress) * 1.65), 1);
+    transform: translate3d(0, var(--hero-text-y), 0);
+    opacity: var(--hero-text-opacity);
     will-change: transform, opacity;
 }
 
@@ -1072,7 +1105,7 @@ body.intro-active {
     }
 }
 
-.hero-video-play-btn {
+.hero-scroll-chapter-pill {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -1087,30 +1120,15 @@ body.intro-active {
     text-transform: uppercase;
     letter-spacing: 0.14em;
     font-weight: 600;
-    cursor: pointer;
-    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.hero-video-play-btn:hover {
-    background: rgba(197, 154, 63, 0.2);
-    border-color: var(--shepel-gold);
-    color: var(--shepel-gold);
-    transform: translateY(-2px);
-}
-
-.video-toggle-dot {
+.scroll-chapter-dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
     background-color: var(--shepel-gold);
     box-shadow: 0 0 8px var(--shepel-gold);
     animation: filmBeacon 2.2s ease-in-out infinite;
-}
-
-.hero-video-play-btn.is-paused .video-toggle-dot {
-    background-color: rgba(255, 255, 255, 0.45);
-    box-shadow: none;
-    animation: none;
 }
 
 @keyframes filmBeacon {
@@ -1129,7 +1147,7 @@ body.intro-active {
     align-items: center;
     gap: 8px;
     text-decoration: none;
-    opacity: clamp(0, calc(0.88 - var(--hero-scroll-progress) * 6), 0.88);
+    opacity: clamp(0, calc(0.9 - var(--hero-scroll-progress) * 10), 0.9);
     transition: transform 0.3s ease;
     pointer-events: auto;
 }
@@ -1143,7 +1161,7 @@ body.intro-active {
     font-size: 10px;
     letter-spacing: 0.22em;
     text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.82);
+    color: rgba(255, 255, 255, 0.85);
 }
 
 .hero-scroll-cue-track {
@@ -1177,7 +1195,7 @@ body.intro-active {
     left: 0;
     right: 0;
     height: 2px;
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.14);
     z-index: 7;
     pointer-events: none;
 }
@@ -1194,8 +1212,8 @@ body.intro-active {
 
 /* Tablet & Mobile Responsive Adaptations */
 @media (max-width: 1100px) {
-    .hero-video-section {
-        height: clamp(600px, 86vh, 760px);
+    .hero-scroll-runway {
+        height: 260vh;
     }
 
     .hero-video-content {
@@ -1210,19 +1228,8 @@ body.intro-active {
 }
 
 @media (max-width: 768px) {
-    .hero-video-section {
-        height: min(620px, 88vh);
-        min-height: 520px;
-    }
-
-    .hero-video-frame {
-        clip-path: inset(
-            calc(var(--hero-scroll-progress) * 8px)
-            calc(var(--hero-scroll-progress) * 12px)
-            0px
-            calc(var(--hero-scroll-progress) * 12px)
-            round calc(var(--hero-scroll-progress) * 12px) calc(var(--hero-scroll-progress) * 12px) 0px 0px
-        );
+    .hero-scroll-runway {
+        height: 230vh;
     }
 
     .hero-video-content {
@@ -1254,8 +1261,8 @@ body.intro-active {
         gap: 12px;
     }
 
-    .hero-video-play-btn {
-        padding: 9px 16px;
+    .hero-scroll-chapter-pill {
+        padding: 9px 14px;
         font-size: 8.5px;
     }
 
@@ -1266,8 +1273,8 @@ body.intro-active {
 }
 
 @media (max-width: 480px) {
-    .hero-video-section {
-        height: min(560px, 86vh);
+    .hero-scroll-runway {
+        height: 210vh;
     }
 
     .hero-video-content {
@@ -1293,6 +1300,14 @@ body.intro-active {
 
 /* Prefers-reduced-motion Accessibility */
 @media (prefers-reduced-motion: reduce) {
+    .hero-scroll-runway {
+        height: 100vh;
+    }
+
+    .hero-sticky-stage {
+        position: relative;
+    }
+
     .hero-video-frame,
     .hero-video-media-wrap,
     .hero-video-content,
@@ -1309,7 +1324,7 @@ body.intro-active {
         opacity: 1 !important;
     }
 
-    .video-toggle-dot,
+    .scroll-chapter-dot,
     .hero-scroll-cue-dot {
         animation: none !important;
     }

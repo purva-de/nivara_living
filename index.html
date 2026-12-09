@@ -176,57 +176,58 @@
         </div>
     </aside>
 
-        <!-- 2. HERO VIDEO SHOWCASE (Landingpagevideo.mp4 + Scroll Depth Parallax) -->
-    <section class="component-14 hero-video-section" id="hero-slider" aria-label="Nivaraa Living Showcase Film">
-        <div class="hero-video-frame" id="hero-video-frame">
-            <div class="hero-video-media-wrap" id="hero-video-media-wrap">
-                <video
-                    id="hero-landing-video"
-                    class="hero-video-element"
-                    autoplay
-                    muted
-                    loop
-                    playsinline
-                    preload="auto"
-                    poster="catalog_images/antalia_sofa.jpg"
-                    aria-label="Nivaraa Living bespoke furniture craftsmanship showcase"
-                >
-                    <source src="Landingpagevideo.mp4" type="video/mp4">
-                </video>
-            </div>
-            <div class="hero-video-scrim" aria-hidden="true"></div>
-        </div>
-
-        <div class="container-xxl hero-video-content" id="hero-video-content">
-            <div class="hero-headline-wrap">
-                <span class="hero-eyebrow">Pune Atelier • Bespoke Architecture</span>
-                <h1 class="hero-headline">
-                    <span class="hero-mask-wrap"><span class="hero-line">CRAFTED FOR</span></span>
-                    <span class="hero-mask-wrap"><span class="hero-line">QUIET LUXURY.</span></span>
-                </h1>
-                <p class="hero-description">
-                    Handcrafted sofas, sculpted lounge chairs, and dual-motor recliners tailored for timeless spaces.
-                </p>
+    <!-- 2. HERO SCROLL-DRIVEN VIDEO SHOWCASE (Pinned Landingpagevideo.mp4 Experience) -->
+    <section class="component-14 hero-scroll-runway" id="hero-slider" aria-label="Nivaraa Living Scroll-Driven Showcase Film">
+        <div class="hero-sticky-stage" id="hero-sticky-stage">
+            <div class="hero-video-frame" id="hero-video-frame">
+                <div class="hero-video-media-wrap" id="hero-video-media-wrap">
+                    <video
+                        id="hero-landing-video"
+                        class="hero-video-element"
+                        muted
+                        playsinline
+                        preload="auto"
+                        poster="catalog_images/antalia_sofa.jpg"
+                        aria-label="Nivaraa Living bespoke furniture craftsmanship showcase"
+                    >
+                        <source src="Landingpagevideo.mp4" type="video/mp4">
+                    </video>
+                    <canvas id="hero-video-canvas" class="hero-video-canvas" width="640" height="360" aria-hidden="true"></canvas>
+                </div>
+                <div class="hero-video-scrim" aria-hidden="true"></div>
             </div>
 
-            <div class="hero-actions-row">
-                <a href="#collections" class="btn-shepel-primary">Explore Collection</a>
-                <button type="button" class="hero-video-play-btn" id="hero-video-toggle" aria-pressed="false" aria-label="Pause background film">
-                    <span class="video-toggle-dot" aria-hidden="true"></span>
-                    <span class="video-toggle-label">Atelier Film</span>
-                </button>
-            </div>
-        </div>
+            <div class="container-xxl hero-video-content" id="hero-video-content">
+                <div class="hero-headline-wrap">
+                    <span class="hero-eyebrow">Pune Atelier • Bespoke Architecture</span>
+                    <h1 class="hero-headline">
+                        <span class="hero-mask-wrap"><span class="hero-line">CRAFTED FOR</span></span>
+                        <span class="hero-mask-wrap"><span class="hero-line">QUIET LUXURY.</span></span>
+                    </h1>
+                    <p class="hero-description">
+                        Handcrafted sofas, sculpted lounge chairs, and dual-motor recliners tailored for timeless spaces.
+                    </p>
+                </div>
 
-        <a href="#collections" class="hero-scroll-cue" id="hero-scroll-cue" aria-label="Scroll to Atelier Collection">
-            <span class="hero-scroll-cue-text">Scroll</span>
-            <div class="hero-scroll-cue-track" aria-hidden="true">
-                <span class="hero-scroll-cue-dot"></span>
+                <div class="hero-actions-row">
+                    <a href="#collections" class="btn-shepel-primary">Explore Collection</a>
+                    <div class="hero-scroll-chapter-pill" aria-live="polite">
+                        <span class="scroll-chapter-dot" aria-hidden="true"></span>
+                        <span class="scroll-chapter-label" id="hero-scroll-status">Scroll to Direct Film</span>
+                    </div>
+                </div>
             </div>
-        </a>
 
-        <div class="hero-scroll-progress-track" aria-hidden="true">
-            <span class="hero-scroll-progress-bar" id="hero-scroll-progress-bar"></span>
+            <a href="#collections" class="hero-scroll-cue" id="hero-scroll-cue" aria-label="Scroll to Advance Film and Collection">
+                <span class="hero-scroll-cue-text">Scroll</span>
+                <div class="hero-scroll-cue-track" aria-hidden="true">
+                    <span class="hero-scroll-cue-dot"></span>
+                </div>
+            </a>
+
+            <div class="hero-scroll-progress-track" aria-hidden="true">
+                <span class="hero-scroll-progress-bar" id="hero-scroll-progress-bar"></span>
+            </div>
         </div>
     </section>
 
