@@ -110,7 +110,8 @@ function initHeroVideoShowcase() {
     }
 
     const ctx = canvasEl ? canvasEl.getContext('2d', { alpha: false }) : null;
-    const TOTAL_SLOTS = 96;
+    const isMobileViewport = window.innerWidth < 768;
+    const TOTAL_SLOTS = isMobileViewport ? 120 : 180;
     const frameBuffer = new Array(TOTAL_SLOTS);
     let capturedSlots = 0;
     let bufferReady = false;
@@ -120,6 +121,7 @@ function initHeroVideoShowcase() {
     let targetProgress = 0;
     let currentProgress = 0;
     let rafId = null;
+    let lastTickTime = 0;
 
     function computeScrollProgress() {
         const rect = runway.getBoundingClientRect();
@@ -128,19 +130,25 @@ function initHeroVideoShowcase() {
         return Math.max(0, Math.min(1, scrolled / maxScroll));
     }
 
-    function updateVisualLayers(p) {
-        // Subtle zoom-in through mid-film, easing gently back out toward exit
-        const zoom = 1 + Math.sin(p * Math.PI) * 0.075;
-        // Architectural framing reveal only on final 20% exit into next section
-        const exitPhase = Math.max(0, (p - 0.8) / 0.2);
-        const insetY = (exitPhase * 18).toFixed(2) + 'px';
-        const insetX = (exitPhase * 28).toFixed(2) + 'px';
-        const radius = (exitPhase * 18).toFixed(2) + 'px';
-        const brightness = (1 - exitPhase * 0.24).toFixed(3);
+    function smoothstep(t) {
+        return t * t * (3 - 2 * t);
+    }
 
-        // Editorial text gently lifts and dissolves cleanly by 32% scroll progress
-        const textFade = Math.max(0, 1 - p / 0.3);
-        const textY = (-Math.min(1, p / 0.35) * 48).toFixed(2) + 'px';
+    function updateVisualLayers(p) {
+        // Gentle zoom-in through mid-film, easing smoothly back out toward exit
+        const zoom = 1 + Math.sin(p * Math.PI) * 0.06;
+        // Soft smoothstepped framing reveal across the final 22% before gallery transition
+        const exitRaw = Math.max(0, Math.min(1, (p - 0.78) / 0.22));
+        const exitPhase = smoothstep(exitRaw);
+        const insetY = (exitPhase * 16).toFixed(2) + 'px';
+        const insetX = (exitPhase * 24).toFixed(2) + 'px';
+        const radius = (exitPhase * 16).toFixed(2) + 'px';
+        const brightness = (1 - exitPhase * 0.22).toFixed(3);
+
+        // Editorial text smoothly lifts and dissolves between 8% and 40% scroll
+        const textPhase = Math.max(0, Math.min(1, (p - 0.08) / 0.32));
+        const textFade = 1 - smoothstep(textPhase);
+        const textY = (-smoothstep(Math.min(1, p / 0.42)) * 42).toFixed(2) + 'px';
 
         runway.style.setProperty('--hero-scroll-progress', p.toFixed(4));
         runway.style.setProperty('--hero-zoom', zoom.toFixed(4));
@@ -196,9 +204,14 @@ function initHeroVideoShowcase() {
         }
     }
 
-    function tick() {
-        currentProgress += (targetProgress - currentProgress) * 0.12;
-        if (Math.abs(targetProgress - currentProgress) < 0.0006) {
+    function tick(now) {
+        const dt = lastTickTime ? Math.min(0.05, (now - lastTickTime) / 1000) : 0.016;
+        lastTickTime = now;
+
+        // Frame-rate independent viscous damping (~4.2s^-1) for slow, silky momentum
+        const smoothing = 1 - Math.exp(-4.2 * dt);
+        currentProgress += (targetProgress - currentProgress) * smoothing;
+        if (Math.abs(targetProgress - currentProgress) < 0.0004) {
             currentProgress = targetProgress;
         }
 
@@ -208,6 +221,7 @@ function initHeroVideoShowcase() {
         if (currentProgress !== targetProgress || (videoEl.seeking && !bufferReady)) {
             rafId = requestAnimationFrame(tick);
         } else {
+            lastTickTime = 0;
             rafId = null;
         }
     }
@@ -232,8 +246,8 @@ function initHeroVideoShowcase() {
         decoderVideo.src = videoEl.currentSrc || 'Landingpagevideo.mp4';
         document.body.appendChild(decoderVideo);
 
-        const captureW = window.innerWidth < 768 ? 480 : 640;
-        const captureH = window.innerWidth < 768 ? 270 : 360;
+        const captureW = isMobileViewport ? 448 : 640;
+        const captureH = isMobileViewport ? 252 : 360;
         canvasEl.width = captureW;
         canvasEl.height = captureH;
 
@@ -293,7 +307,7 @@ function initHeroVideoShowcase() {
 
         decoderVideo.addEventListener('loadeddata', () => {
             videoDuration = decoderVideo.duration || videoDuration;
-            decoderVideo.playbackRate = 3.0;
+            decoderVideo.playbackRate = 2.5;
             captureCurrentDecoderFrame();
 
             if ('requestVideoFrameCallback' in decoderVideo) {
