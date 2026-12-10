@@ -109,7 +109,160 @@ function initHeroVideoShowcase() {
         return;
     }
 
-    const ctx = canvasEl ? canvasEl.getContext('2d', { alpha: false }) : null;
+    function createHeroVideoRenderer(canvas) {
+        if (!canvas) return null;
+
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            const w = Math.max(640, Math.min(1920, Math.round((rect.width || window.innerWidth) * dpr)));
+            const h = Math.max(360, Math.min(1200, Math.round((rect.height || window.innerHeight) * dpr)));
+            if (canvas.width !== w || canvas.height !== h) {
+                canvas.width = w;
+                canvas.height = h;
+            }
+        }
+        resizeCanvas();
+
+        const gl = canvas.getContext('webgl', { alpha: false, antialias: false, preserveDrawingBuffer: false });
+        if (gl) {
+            const vsSource = `
+                attribute vec2 a_pos;
+                varying vec2 v_uv;
+                void main() {
+                    v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);
+                    gl_Position = vec4(a_pos, 0.0, 1.0);
+                }
+            `;
+            const fsSource = `
+                precision highp float;
+                varying vec2 v_uv;
+                uniform sampler2D u_tex;
+                uniform vec2 u_texSize;
+                uniform vec2 u_canvasSize;
+
+                vec4 sampleQuintic(vec2 pUv) {
+                    vec2 p = pUv * u_texSize + 0.5;
+                    vec2 i = floor(p);
+                    vec2 f = fract(p);
+                    vec2 q = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+                    vec2 finalUv = (i + q - 0.5) / u_texSize;
+                    return texture2D(u_tex, clamp(finalUv, vec2(0.0), vec2(1.0)));
+                }
+
+                void main() {
+                    float vidAspect = u_texSize.x / max(1.0, u_texSize.y);
+                    float canAspect = u_canvasSize.x / max(1.0, u_canvasSize.y);
+                    vec2 scale = canAspect > vidAspect
+                        ? vec2(1.0, vidAspect / canAspect)
+                        : vec2(canAspect / vidAspect, 1.0);
+                    vec2 uv = (v_uv - 0.5) * scale + 0.5;
+
+                    vec2 stepUv = 1.0 / max(u_texSize, vec2(1.0));
+                    vec3 c = sampleQuintic(uv).rgb;
+                    vec3 n = sampleQuintic(uv + vec2(0.0, -stepUv.y)).rgb;
+                    vec3 s = sampleQuintic(uv + vec2(0.0,  stepUv.y)).rgb;
+                    vec3 w = sampleQuintic(uv + vec2(-stepUv.x, 0.0)).rgb;
+                    vec3 e = sampleQuintic(uv + vec2( stepUv.x, 0.0)).rgb;
+
+                    vec3 minRGB = min(min(min(n, s), min(w, e)), c);
+                    vec3 maxRGB = max(max(max(n, s), max(w, e)), c);
+                    vec3 amp = clamp(min(minRGB, 1.0 - maxRGB) / max(maxRGB, vec3(0.0001)), 0.0, 1.0);
+                    amp = sqrt(amp);
+                    vec3 weight = amp * -0.22;
+                    vec3 sharp = clamp((c + (n + s + w + e) * weight) / (1.0 + 4.0 * weight), 0.0, 1.0);
+
+                    gl_FragColor = vec4(sharp, 1.0);
+                }
+            `;
+
+            function compileShader(type, src) {
+                const shader = gl.createShader(type);
+                gl.shaderSource(shader, src);
+                gl.compileShader(shader);
+                if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+                    gl.deleteShader(shader);
+                    return null;
+                }
+                return shader;
+            }
+
+            const vs = compileShader(gl.VERTEX_SHADER, vsSource);
+            const fs = compileShader(gl.FRAGMENT_SHADER, fsSource);
+            if (vs && fs) {
+                const prog = gl.createProgram();
+                gl.attachShader(prog, vs);
+                gl.attachShader(prog, fs);
+                gl.linkProgram(prog);
+                if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+                    const buf = gl.createBuffer();
+                    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+                    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+                    const posLoc = gl.getAttribLocation(prog, 'a_pos');
+                    gl.enableVertexAttribArray(posLoc);
+                    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+                    const tex = gl.createTexture();
+                    gl.bindTexture(gl.TEXTURE_2D, tex);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+                    const uTexLoc = gl.getUniformLocation(prog, 'u_tex');
+                    const uTexSizeLoc = gl.getUniformLocation(prog, 'u_texSize');
+                    const uCanvasSizeLoc = gl.getUniformLocation(prog, 'u_canvasSize');
+
+                    return {
+                        resize: resizeCanvas,
+                        draw(source, srcW, srcH) {
+                            resizeCanvas();
+                            gl.viewport(0, 0, canvas.width, canvas.height);
+                            gl.useProgram(prog);
+                            gl.activeTexture(gl.TEXTURE0);
+                            gl.bindTexture(gl.TEXTURE_2D, tex);
+                            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+                            gl.uniform1i(uTexLoc, 0);
+                            gl.uniform2f(uTexSizeLoc, srcW || 640, srcH || 360);
+                            gl.uniform2f(uCanvasSizeLoc, canvas.width, canvas.height);
+                            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+                        }
+                    };
+                }
+            }
+        }
+
+        const ctx2d = canvas.getContext('2d', { alpha: false });
+        if (!ctx2d) return null;
+        return {
+            resize: resizeCanvas,
+            draw(source, srcW, srcH) {
+                resizeCanvas();
+                ctx2d.imageSmoothingEnabled = true;
+                ctx2d.imageSmoothingQuality = 'high';
+                const cw = canvas.width;
+                const ch = canvas.height;
+                const sw = srcW || 640;
+                const sh = srcH || 360;
+                const scale = Math.max(cw / sw, ch / sh);
+                const dw = sw * scale;
+                const dh = sh * scale;
+                ctx2d.drawImage(source, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+            }
+        };
+    }
+
+    const renderer = createHeroVideoRenderer(canvasEl);
+    const storyBeats = Array.from(runway.querySelectorAll('.hero-story-beat'));
+    const beatDots = Array.from(runway.querySelectorAll('.hero-beat-dot'));
+    const beatWindows = [
+        { start: 0.00, end: 0.25 },
+        { start: 0.25, end: 0.50 },
+        { start: 0.50, end: 0.75 },
+        { start: 0.75, end: 1.00 }
+    ];
+    let lastActiveBeat = 0;
+
     const isMobileViewport = window.innerWidth < 768;
     const TOTAL_SLOTS = isMobileViewport ? 120 : 180;
     const frameBuffer = new Array(TOTAL_SLOTS);
@@ -117,6 +270,8 @@ function initHeroVideoShowcase() {
     let bufferReady = false;
     let lastDrawnSlot = -1;
     let videoDuration = 10.03;
+    let sourceWidth = 640;
+    let sourceHeight = 360;
 
     let targetProgress = 0;
     let currentProgress = 0;
@@ -134,6 +289,68 @@ function initHeroVideoShowcase() {
         return t * t * (3 - 2 * t);
     }
 
+    function updateStoryBeats(p) {
+        let activeIdx = 0;
+        for (let i = 0; i < beatWindows.length; i++) {
+            if (p >= beatWindows[i].start) activeIdx = i;
+        }
+
+        storyBeats.forEach((beatEl, idx) => {
+            const win = beatWindows[idx];
+            if (!win) return;
+            const span = win.end - win.start;
+            const fadeLen = 0.065;
+            let opacity = 0;
+            let yOffset = 18;
+
+            if (idx === 0 && p < win.end) {
+                if (p <= win.end - fadeLen) {
+                    opacity = 1;
+                    yOffset = 0;
+                } else {
+                    const outRatio = smoothstep(Math.min(1, (p - (win.end - fadeLen)) / fadeLen));
+                    opacity = 1 - outRatio;
+                    yOffset = -18 * outRatio;
+                }
+            } else if (idx === beatWindows.length - 1 && p >= win.start) {
+                const inRatio = smoothstep(Math.min(1, (p - win.start) / fadeLen));
+                opacity = inRatio;
+                yOffset = 18 * (1 - inRatio);
+            } else if (p >= win.start && p <= win.end) {
+                const inEnd = win.start + fadeLen;
+                const outStart = win.end - fadeLen;
+                if (p < inEnd) {
+                    const inRatio = smoothstep((p - win.start) / fadeLen);
+                    opacity = inRatio;
+                    yOffset = 18 * (1 - inRatio);
+                } else if (p > outStart) {
+                    const outRatio = smoothstep((p - outStart) / fadeLen);
+                    opacity = 1 - outRatio;
+                    yOffset = -18 * outRatio;
+                } else {
+                    opacity = 1;
+                    yOffset = 0;
+                }
+            } else {
+                yOffset = p < win.start ? 18 : -18;
+            }
+
+            beatEl.style.setProperty('--beat-opacity', opacity.toFixed(3));
+            beatEl.style.setProperty('--beat-y', `${yOffset.toFixed(1)}px`);
+
+            const isVisible = opacity > 0.35;
+            beatEl.classList.toggle('is-active', isVisible);
+            beatEl.setAttribute('aria-hidden', isVisible ? 'false' : 'true');
+        });
+
+        if (activeIdx !== lastActiveBeat) {
+            lastActiveBeat = activeIdx;
+            beatDots.forEach((dot, idx) => {
+                dot.classList.toggle('is-active', idx === activeIdx);
+            });
+        }
+    }
+
     function updateVisualLayers(p) {
         // Gentle zoom-in through mid-film, easing smoothly back out toward exit
         const zoom = 1 + Math.sin(p * Math.PI) * 0.06;
@@ -145,24 +362,33 @@ function initHeroVideoShowcase() {
         const radius = (exitPhase * 16).toFixed(2) + 'px';
         const brightness = (1 - exitPhase * 0.22).toFixed(3);
 
-        // Editorial text smoothly lifts and dissolves between 8% and 40% scroll
-        const textPhase = Math.max(0, Math.min(1, (p - 0.08) / 0.32));
-        const textFade = 1 - smoothstep(textPhase);
-        const textY = (-smoothstep(Math.min(1, p / 0.42)) * 42).toFixed(2) + 'px';
-
         runway.style.setProperty('--hero-scroll-progress', p.toFixed(4));
         runway.style.setProperty('--hero-zoom', zoom.toFixed(4));
         runway.style.setProperty('--hero-inset-y', insetY);
         runway.style.setProperty('--hero-inset-x', insetX);
         runway.style.setProperty('--hero-inset-radius', radius);
         runway.style.setProperty('--hero-brightness', brightness);
-        runway.style.setProperty('--hero-text-opacity', textFade.toFixed(3));
-        runway.style.setProperty('--hero-text-y', textY);
+
+        updateStoryBeats(p);
 
         if (scrollCue) {
             scrollCue.style.pointerEvents = p > 0.08 ? 'none' : 'auto';
         }
     }
+
+    // Allow clicking chapter rail dots to smoothly scrub to that film beat
+    beatDots.forEach(dot => {
+        dot.addEventListener('click', (e) => {
+            e.preventDefault();
+            const targetP = parseFloat(dot.getAttribute('data-progress-target') || '0');
+            const runwayTop = runway.getBoundingClientRect().top + window.scrollY;
+            const maxScroll = Math.max(1, runway.offsetHeight - window.innerHeight);
+            window.scrollTo({
+                top: runwayTop + targetP * maxScroll,
+                behavior: 'smooth'
+            });
+        });
+    });
 
     function findClosestCapturedSlot(idealSlot) {
         if (frameBuffer[idealSlot]) return idealSlot;
@@ -177,12 +403,13 @@ function initHeroVideoShowcase() {
         const clamped = Math.max(0, Math.min(0.999, p));
         const idealSlot = Math.min(TOTAL_SLOTS - 1, Math.round(clamped * (TOTAL_SLOTS - 1)));
 
-        // Prefer instant cached canvas bitmap when available for 60/120fps bidirectional scrubbing
-        if (ctx && canvasEl && capturedSlots > 0) {
+        // Prefer instant cached HiDPI WebGL CAS bitmap for razor-sharp 60/120fps bidirectional scrubbing
+        if (renderer && canvasEl && capturedSlots > 0) {
             const slotToUse = bufferReady ? idealSlot : findClosestCapturedSlot(idealSlot);
             if (slotToUse !== -1 && frameBuffer[slotToUse]) {
                 if (slotToUse !== lastDrawnSlot) {
-                    ctx.drawImage(frameBuffer[slotToUse], 0, 0, canvasEl.width, canvasEl.height);
+                    const bmp = frameBuffer[slotToUse];
+                    renderer.draw(bmp, bmp.width || sourceWidth, bmp.height || sourceHeight);
                     lastDrawnSlot = slotToUse;
                 }
                 if (!canvasEl.classList.contains('is-ready')) {
@@ -192,14 +419,17 @@ function initHeroVideoShowcase() {
             }
         }
 
-        // Direct smooth seeking fallback before frame cache finishes populating
-        if (canvasEl && canvasEl.classList.contains('is-ready')) {
-            canvasEl.classList.remove('is-ready');
-        }
+        // Direct smooth seeking fallback with live WebGL sharpening before cache completes
         if (videoEl.readyState >= 2 && !videoEl.seeking) {
             const targetTime = clamped * videoDuration;
             if (Math.abs(videoEl.currentTime - targetTime) > 0.016) {
                 videoEl.currentTime = targetTime;
+            }
+            if (renderer && canvasEl) {
+                renderer.draw(videoEl, videoEl.videoWidth || sourceWidth, videoEl.videoHeight || sourceHeight);
+                if (!canvasEl.classList.contains('is-ready')) {
+                    canvasEl.classList.add('is-ready');
+                }
             }
         }
     }
@@ -235,7 +465,7 @@ function initHeroVideoShowcase() {
 
     // Background sequential decoding pass to eliminate sparse-GOP backward-seek lag
     function startFramePredecode() {
-        if (!ctx || !canvasEl || typeof createImageBitmap !== 'function') return;
+        if (!renderer || !canvasEl || typeof createImageBitmap !== 'function') return;
 
         const decoderVideo = document.createElement('video');
         decoderVideo.muted = true;
@@ -243,13 +473,8 @@ function initHeroVideoShowcase() {
         decoderVideo.preload = 'auto';
         decoderVideo.setAttribute('aria-hidden', 'true');
         decoderVideo.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0.001;pointer-events:none;z-index:-1;';
-        decoderVideo.src = videoEl.currentSrc || 'Landingpagevideo.mp4';
+        decoderVideo.src = (videoEl.currentSrc || 'Landingpagevideo.mp4').split('#')[0];
         document.body.appendChild(decoderVideo);
-
-        const captureW = isMobileViewport ? 448 : 640;
-        const captureH = isMobileViewport ? 252 : 360;
-        canvasEl.width = captureW;
-        canvasEl.height = captureH;
 
         let captureInterval = null;
         let stopped = false;
@@ -348,9 +573,32 @@ function initHeroVideoShowcase() {
         if (videoEl.duration && isFinite(videoEl.duration)) {
             videoDuration = videoEl.duration;
         }
+        if (videoEl.videoWidth && videoEl.videoHeight) {
+            sourceWidth = videoEl.videoWidth;
+            sourceHeight = videoEl.videoHeight;
+        }
+        if (renderer && canvasEl && videoEl.readyState >= 2) {
+            renderer.draw(videoEl, sourceWidth, sourceHeight);
+            canvasEl.classList.add('is-ready');
+        }
         renderFrameAtProgress(computeScrollProgress());
         startFramePredecode();
     }
+
+    videoEl.addEventListener('seeked', () => {
+        if (!bufferReady && renderer && canvasEl && videoEl.readyState >= 2) {
+            renderer.draw(videoEl, videoEl.videoWidth || sourceWidth, videoEl.videoHeight || sourceHeight);
+            canvasEl.classList.add('is-ready');
+        }
+    });
+
+    window.addEventListener('resize', () => {
+        if (renderer) {
+            lastDrawnSlot = -1;
+            renderer.resize();
+            renderFrameAtProgress(currentProgress);
+        }
+    }, { passive: true });
 
     videoEl.addEventListener('loadedmetadata', () => {
         if (videoEl.duration && isFinite(videoEl.duration)) {
